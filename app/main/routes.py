@@ -170,4 +170,59 @@ def login():
 @bp.route("/me", methods=["GET"])
 @jwt_required
 def me():
-    return {"user_id": g.current_user_id}, 200
+    user = db.session.get(User, g.current_user_id)
+
+    if user is None:
+        return {"message": "User not found."}, 404
+
+    return {
+        "id": user.id,
+        "username": user.username,
+        "created_at": user.created_at.isoformat()
+    }, 200
+
+@bp.route("/me", methods=["PATCH"])
+@jwt_required
+def update_me():
+    user = db.session.get(User, g.current_user_id)
+
+    if user is None:
+        return {"message": "User not found."}, 404
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return {"message": "A JSON object is required."}, 400
+
+    for field in data:
+        if field != "username":
+            return {
+                "message": f"Field '{field}' cannot be updated."
+            }, 400
+
+    username = data.get("username")
+
+    if not isinstance(username, str) or not username.strip():
+        return {"message": "A valid username is required."}, 400
+
+    user.username = username.strip()
+    db.session.commit()
+
+    return {
+        "id": user.id,
+        "username": user.username,
+        "created_at": user.created_at.isoformat()
+    }, 200
+
+@bp.route("/admin/ping", methods=["GET"])
+@jwt_required
+def admin_ping():
+    user = db.session.get(User, g.current_user_id)
+
+    if user is None:
+        return {"message": "User not found."}, 401
+
+    if user.role != "admin":
+        return {"error": "admin only"}, 403
+
+    return {"message": "Admin access granted."}, 200
