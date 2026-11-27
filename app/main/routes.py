@@ -1,6 +1,6 @@
 from . import bp
 from flask import request, current_app, g
-from app.models import User
+from app.models import User, Task
 from app.extensions import db
 from werkzeug.security import generate_password_hash
 import jwt
@@ -226,3 +226,77 @@ def admin_ping():
         return {"error": "admin only"}, 403
 
     return {"message": "Admin access granted."}, 200
+
+@bp.route("/tasks", methods=["POST"])
+@jwt_required
+def create_task():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict) or not data:
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Request body must contain valid JSON.",
+            "field": "body"
+        }, 400
+
+    title = data.get("title")
+
+    if not isinstance(title, str) or not title.strip():
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "A valid title is required.",
+            "field": "title"
+        }, 400
+
+    task = Task(
+        title=title.strip(),
+        user_id=g.current_user_id
+    )
+
+    db.session.add(task)
+    db.session.commit()
+
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "completed": task.completed,
+        "user_id": task.user_id,
+        "created_at": task.created_at.isoformat()
+    }, 201
+
+@bp.route("/tasks", methods=["GET"])
+@jwt_required
+def list_tasks():
+    tasks = Task.query.filter_by(user_id=g.current_user_id).all()
+
+    return [
+        {
+            "id": task.id,
+            "title": task.title,
+            "description": task.description,
+            "completed": task.completed,
+            "user_id": task.user_id,
+            "created_at": task.created_at.isoformat()
+        }
+        for task in tasks
+    ], 200
+
+@bp.route("/tasks/<int:task_id>", methods=["GET"])
+@jwt_required
+def get_task(task_id):
+    task = db.session.get(Task, task_id)
+
+    if task is None:
+        return {
+            "message": "Task not found."
+        }, 404
+
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "completed": task.completed,
+        "user_id": task.user_id,
+        "created_at": task.created_at.isoformat()
+    }, 200
