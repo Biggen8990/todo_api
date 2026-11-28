@@ -289,8 +289,17 @@ def get_task(task_id):
 
     if task is None:
         return {
+            "code": "NOT_FOUND",
+            "field": "task",
             "message": "Task not found."
         }, 404
+
+    if task.user_id != g.current_user_id:
+        return {
+            "code": "FORBIDDEN",
+            "field": "task",
+            "message": "You do not have access to this task."
+        }, 403
 
     return {
         "id": task.id,
@@ -300,3 +309,99 @@ def get_task(task_id):
         "user_id": task.user_id,
         "created_at": task.created_at.isoformat()
     }, 200
+
+@bp.route("/tasks/<int:task_id>", methods=["PATCH"])
+@jwt_required
+def update_task(task_id):
+    task = db.session.get(Task, task_id)
+
+    if task is None:
+        return {
+            "code": "NOT_FOUND",
+            "field": "task",
+            "message": "Task not found."
+        }, 404
+
+    if task.user_id != g.current_user_id:
+        return {
+            "code": "FORBIDDEN",
+            "field": "task",
+            "message": "You do not have access to this task."
+        }, 403
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict) or not data:
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Request body must contain valid JSON.",
+            "field": "body"
+        }, 400
+
+    if "title" in data:
+        if not isinstance(data["title"], str) or not data["title"].strip():
+            return {
+                "code": "VALIDATION_ERROR",
+                "field": "title",
+                "message": "A valid title is required."
+            }, 400
+
+    if "description" in data:
+        if data["description"] is not None and not isinstance(data["description"], str):
+            return {
+                "code": "VALIDATION_ERROR",
+                "field": "description",
+                "message": "Description must be a string or null."
+            }, 400
+
+    if "completed" in data:
+        if not isinstance(data["completed"], bool):
+            return {
+                "code": "VALIDATION_ERROR",
+                "field": "completed",
+                "message": "Completed must be a boolean."
+            }, 400
+
+    if "title" in data:
+        task.title = data["title"].strip()
+
+    if "description" in data:
+        task.description = data["description"]
+
+    if "completed" in data:
+        task.completed = data["completed"]
+
+    db.session.commit()
+
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "completed": task.completed,
+        "user_id": task.user_id,
+        "created_at": task.created_at.isoformat()
+    }, 200
+
+@bp.route("/tasks/<int:task_id>", methods=["DELETE"])
+@jwt_required
+def delete_task(task_id):
+    task = db.session.get(Task, task_id)
+
+    if task is None:
+        return {
+            "code": "NOT_FOUND",
+            "field": "task",
+            "message": "Task not found."
+        }, 404
+
+    if task.user_id != g.current_user_id:
+        return {
+            "code": "FORBIDDEN",
+            "field": "task",
+            "message": "You do not have access to this task."
+        }, 403
+
+    db.session.delete(task)
+    db.session.commit()
+
+    return "", 204
