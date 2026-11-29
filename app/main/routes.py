@@ -214,18 +214,6 @@ def update_me():
         "created_at": user.created_at.isoformat()
     }, 200
 
-@bp.route("/admin/ping", methods=["GET"])
-@jwt_required
-def admin_ping():
-    user = db.session.get(User, g.current_user_id)
-
-    if user is None:
-        return {"message": "User not found."}, 401
-
-    if user.role != "admin":
-        return {"error": "admin only"}, 403
-
-    return {"message": "Admin access granted."}, 200
 
 @bp.route("/tasks", methods=["POST"])
 @jwt_required
@@ -268,19 +256,63 @@ def create_task():
 @bp.route("/tasks", methods=["GET"])
 @jwt_required
 def list_tasks():
-    tasks = Task.query.filter_by(user_id=g.current_user_id).all()
+    try:
+        page = int(request.args.get("page", 1))
+    except ValueError:
+        return {
+            "code": "VALIDATION_ERROR",
+            "field": "page",
+            "message": "Page must be a positive integer."
+        }, 400
 
-    return [
-        {
-            "id": task.id,
-            "title": task.title,
-            "description": task.description,
-            "completed": task.completed,
-            "user_id": task.user_id,
-            "created_at": task.created_at.isoformat()
-        }
-        for task in tasks
-    ], 200
+    try:
+        per_page = int(request.args.get("per_page", 10))
+    except ValueError:
+        return {
+            "code": "VALIDATION_ERROR",
+            "field": "per_page",
+            "message": "Per_page must be a positive integer."
+        }, 400
+
+    if page < 1:
+        return {
+            "code": "VALIDATION_ERROR",
+            "field": "page",
+            "message": "Page must be a positive integer."
+        }, 400
+
+    if per_page < 1 or per_page > 50:
+        return {
+            "code": "VALIDATION_ERROR",
+            "field": "per_page",
+            "message": "Per_page must be between 1 and 50."
+        }, 400
+
+    pagination = Task.query.filter_by(
+        user_id=g.current_user_id
+    ).order_by(Task.id.asc()).paginate(
+        page=page,
+        per_page=per_page,
+        error_out=False
+    )
+
+    return {
+        "tasks": [
+            {
+                "id": task.id,
+                "title": task.title,
+                "description": task.description,
+                "completed": task.completed,
+                "user_id": task.user_id,
+                "created_at": task.created_at.isoformat()
+            }
+            for task in pagination.items
+        ],
+        "page": pagination.page,
+        "per_page": pagination.per_page,
+        "total": pagination.total,
+        "pages": pagination.pages
+    }, 200
 
 @bp.route("/tasks/<int:task_id>", methods=["GET"])
 @jwt_required
