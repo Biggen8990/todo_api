@@ -53,3 +53,124 @@ Centralized Flask error handlers were added to the app factory in `app/__init__.
 - 500 – Internal Server Error
 
 These handlers return standardized JSON responses instead of Flask's default HTML error pages when the corresponding HTTP errors are raised.
+
+## Running with Docker Compose
+
+### 1. Prerequisites
+
+- Docker installed and running
+- Docker Compose available
+- Project repository cloned locally
+
+Open a terminal in the project root directory.
+
+### 2. Environment Setup
+
+Create a local environment file by running:
+
+```bash
+cp .env.example .env
+```
+
+Update the variables in `.env` using the following format:
+
+```env
+JWT_SECRET=your_secret_key
+POSTGRES_USER=todo_user
+POSTGRES_PASSWORD=your_database_password
+POSTGRES_DB=todo_db
+DATABASE_URL=postgresql+psycopg://todo_user:your_database_password@db:5432/todo_db
+```
+
+The database credentials in DATABASE_URL must match the
+PostgreSQL environment variables. URL-encode any special
+characters in the password when used in DATABASE_URL.
+
+Do not commit or share the actual .env file.
+
+### 3. Build and Run
+
+```bash
+docker compose up --build
+```
+
+This builds the application image and starts the Flask
+application and PostgreSQL containers.
+
+### 4. Apply Database Migrations
+
+Open a second terminal in the project root and run:
+
+```bash
+docker compose exec web flask --app "app:create_app('production')" db upgrade
+```
+
+Run this during the initial setup and whenever new
+database migrations need to be applied.
+
+### 5. Verify the Application
+
+Check the health endpoint:
+
+```bash
+curl -i http://localhost:8000/health
+```
+
+Expected response: HTTP 200 OK
+
+```json
+{"status":"ok"}
+```
+
+Register a test user:
+
+```bash
+curl -i -X POST http://localhost:8000/register -H "Content-Type: application/json" -d '{"username":"compose_test","email":"compose@test.com","password":"ComposeTest123!"}'
+```
+
+Log in:
+
+```bash
+curl -i -X POST http://localhost:8000/login -H "Content-Type: application/json" -d '{"username":"compose_test","password":"ComposeTest123!"}'
+```
+
+Copy the JWT from the login response and store it
+temporarily in a terminal variable:
+
+```bash
+TOKEN="your_access_token"
+```
+
+Create a task:
+
+```bash
+curl -i -X POST http://localhost:8000/tasks -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d '{"title":"Compose persistence test"}'
+```
+
+Retrieve the task:
+
+```bash
+curl -i http://localhost:8000/tasks -H "Authorization: Bearer $TOKEN"
+```
+
+Stop and restart the containers:
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+Once both containers are running, retrieve the tasks again:
+
+```bash
+curl -i http://localhost:8000/tasks -H "Authorization: Bearer $TOKEN"
+```
+
+The previously created task should still exist with its
+original ID and creation timestamp.
+
+PostgreSQL data is preserved using the named Docker
+volume todo_pg_data.
+
+Do not use docker compose down -v unless you intend
+to delete the stored database data.
