@@ -2,57 +2,16 @@
 
 A personal to-do list REST API built with Python and Flask.
 
-## Setup
+## Technology Stack
 
-Python version: 3.12
-
-1. Create a virtual environment:
-   `python3 -m venv .venv`
-
-2. Activate the virtual environment on macOS/Linux:
-   `source .venv/bin/activate`
-
-3. Install the project dependencies:
-   `pip install -r requirements.txt`
-
-4. Start the Flask application:
-   `flask --app "app:create_app('development')" run`
-
-
-## Environment Variables
-
-Copy `.env.example` to `.env` using:
-
-`cp .env.example .env`
-
-Then replace the placeholder values with your own settings.
-
-- `JWT_SECRET` – A secret key used to sign authentication tokens so they can't be forged without the key. It should be long and random.
-- `DATABASE_URL` – Tells the application which database to connect to. For local development, you can use `sqlite:///dev.db`.
-
-
-## Migrations
-
-Migrations are not set up yet for this project. Flask-Migrate has been configured, but no migrations have been created or ran yet.
-
-## Error Handling
-
-Task validation and access errors use a consistent JSON response containing three fields:
-
-- `code`: Identifies the type of error.
-- `field`: Identifies the field or resource associated with the error.
-- `message`: Provides a readable explanation of the error.
-
-Centralized Flask error handlers were added to the app factory in `app/__init__.py` for the following HTTP status codes:
-
-- 400 – Bad Request
-- 401 – Unauthorized
-- 403 – Forbidden
-- 404 – Not Found
-- 405 – Method Not Allowed
-- 500 – Internal Server Error
-
-These handlers return standardized JSON responses instead of Flask's default HTML error pages when the corresponding HTTP errors are raised.
+- Python 3.12
+- Flask
+- SQLAlchemy
+- Flask-Migrate
+- PostgreSQL
+- JWT authentication
+- Gunicorn
+- Docker and Docker Compose
 
 ## Running with Docker Compose
 
@@ -60,13 +19,16 @@ These handlers return standardized JSON responses instead of Flask's default HTM
 
 - Docker installed and running
 - Docker Compose available
-- Project repository cloned locally
+- Git installed
 
-Open a terminal in the project root directory.
+### 2. Clone the Repository
 
-### 2. Environment Setup
+```bash
+git clone -b unit-04-docker https://github.com/Biggen8990/todo_api.git
+cd todo_api
+```
 
-Create a local environment file by running:
+### 3. Environment Setup
 
 ```bash
 cp .env.example .env
@@ -82,33 +44,41 @@ POSTGRES_DB=todo_db
 DATABASE_URL=postgresql+psycopg://todo_user:your_database_password@db:5432/todo_db
 ```
 
+Use a long, random JWT secret.
+
 The database credentials in DATABASE_URL must match the
 PostgreSQL environment variables. URL-encode any special
 characters in the password when used in DATABASE_URL.
 
 Do not commit or share the actual .env file.
 
-### 3. Build and Run
+### 4. Build and Run
+
+Start the database first using a separate Compose project name:
 
 ```bash
-docker compose up --build
+docker compose -p todo_fresh up -d db
 ```
 
-This builds the application image and starts the Flask
-application and PostgreSQL containers.
-
-### 4. Apply Database Migrations
-
-Open a second terminal in the project root and run:
+Wait until PostgreSQL is ready to accept connections.
+You can check its status using:
 
 ```bash
-docker compose exec web flask --app "app:create_app('production')" db upgrade
+docker compose -p todo_fresh logs db
 ```
 
-Run this during the initial setup and whenever new
-database migrations need to be applied.
+Then build and start the application:
+
+```bash
+docker compose -p todo_fresh up --build
+```
+
+Database migrations run automatically through entrypoint.sh
+before Gunicorn starts the application.
 
 ### 5. Verify the Application
+
+Open a second terminal in the project root.
 
 Check the health endpoint:
 
@@ -125,13 +95,13 @@ Expected response: HTTP 200 OK
 Register a test user:
 
 ```bash
-curl -i -X POST http://localhost:8000/register -H "Content-Type: application/json" -d '{"username":"compose_test","email":"compose@test.com","password":"ComposeTest123!"}'
+curl -i -X POST http://localhost:8000/register -H "Content-Type: application/json" -d '{"username":"compose_test","password":"ComposeTest123456!"}'
 ```
 
 Log in:
 
 ```bash
-curl -i -X POST http://localhost:8000/login -H "Content-Type: application/json" -d '{"username":"compose_test","password":"ComposeTest123!"}'
+curl -i -X POST http://localhost:8000/login -H "Content-Type: application/json" -d '{"username":"compose_test","password":"ComposeTest123456!"}'
 ```
 
 Copy the JWT from the login response and store it
@@ -147,20 +117,33 @@ Create a task:
 curl -i -X POST http://localhost:8000/tasks -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d '{"title":"Compose persistence test"}'
 ```
 
-Retrieve the task:
+Retrieve the tasks:
 
 ```bash
 curl -i http://localhost:8000/tasks -H "Authorization: Bearer $TOKEN"
 ```
 
-Stop and restart the containers:
+### 6. Verify Database Persistence
+
+Stop the containers:
 
 ```bash
-docker compose down
-docker compose up -d
+docker compose -p todo_fresh down
 ```
 
-Once both containers are running, retrieve the tasks again:
+Restart the database:
+
+```bash
+docker compose -p todo_fresh up -d db
+```
+
+Wait until PostgreSQL is ready, then restart the application:
+
+```bash
+docker compose -p todo_fresh up -d
+```
+
+Retrieve the tasks again:
 
 ```bash
 curl -i http://localhost:8000/tasks -H "Authorization: Bearer $TOKEN"
@@ -174,3 +157,39 @@ volume todo_pg_data.
 
 Do not use docker compose down -v unless you intend
 to delete the stored database data.
+
+## Authentication and Ownership
+
+Protected routes require a valid JWT.
+
+Users can only access, update, or delete their own tasks.
+
+- 401: Missing or invalid authentication.
+- 403: Authenticated user does not own the requested task.
+- 404: Requested task does not exist.
+
+## Error Handling
+
+Task validation and access errors use a consistent JSON
+response containing three fields:
+
+- code: Identifies the type of error.
+- field: Identifies the associated field or resource.
+- message: Provides a readable explanation of the error.
+
+Centralized Flask error handlers are configured for
+HTTP status codes 400, 401, 403, 404, 405, and 500.
+
+## Live Deployment
+
+The application is deployed on Render using Docker
+and Gunicorn, with PostgreSQL hosted on Neon.
+
+Database credentials and JWT secrets are supplied
+through environment variables.
+
+Base URL:
+https://todo-api-i9js.onrender.com
+
+Health endpoint:
+https://todo-api-i9js.onrender.com/health
